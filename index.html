@@ -51,6 +51,14 @@
       .table-responsive { max-height:none !important; overflow:visible !important; }
       .card { box-shadow:none; }
     }
+      /* Nhật ký vi phạm – chế độ toàn màn hình: chỉ còn bảng, chữ và dòng gọn để chụp được nhiều dòng */
+    #btnExitNKFull { display: none; }
+    #nkCard.nk-full { position: fixed; inset: 0; z-index: 2000; border-radius: 0; padding: 8px 10px !important; background: #fff; overflow: hidden; }
+    #nkCard.nk-full #btnExitNKFull { display: inline-block; }
+    #nkCard.nk-full #nkScroll { flex: 1 1 auto; min-height: 0; max-height: none !important; }
+    #nkCard.nk-full table { font-size: 12px; margin-bottom: 0; }
+    #nkCard.nk-full th, #nkCard.nk-full td { padding: 1px 5px !important; line-height: 1.25; }
+    #nkCard.nk-full .btn-group-sm > .btn { padding-top: 0; padding-bottom: 0; }
   </style>
 </head>
 <body>
@@ -138,7 +146,7 @@
 
     <!-- TAB 1: NHẬT KÝ VI PHẠM (NhatKy_ViPham) -->
     <div id="tabNK" class="tab-pane-custom">
-      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-primary enter-only" id="btnToggleNK" onclick="toggleNKForm()"><i class="bi bi-eye-slash me-1" id="icoToggleNK"></i><span id="txtToggleNK">Ẩn ghi nhận vi phạm</span></button><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblNhatKy', 'Nhật ký vi phạm')"><i class="bi bi-printer me-1"></i>In: Nhật ký vi phạm</button> </div>
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-primary" id="btnToggleNK" onclick="toggleNKFull()"><i class="bi bi-fullscreen me-1"></i>Xem nhật ký toàn màn hình</button><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblNhatKy', 'Nhật ký vi phạm')"><i class="bi bi-printer me-1"></i>In: Nhật ký vi phạm</button> </div>
       <div id="nkWarn" class="alert alert-warning small py-2 d-none"></div>
       <div class="row g-3">
         <div class="col-lg-4" id="cardNhapViPham">
@@ -186,10 +194,11 @@
           </div>
         </div>
         <div class="col-lg-8" id="colBangNhatKy">
-          <div class="card p-3">
+          <div class="card p-3" id="nkCard">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-2">
               <h6 class="fw-bold mb-0">NHẬT KÝ VI PHẠM (<span id="nkTotalCount" class="text-primary">0</span> lượt<span id="nkFilteredNote"></span>)</h6>
               <div class="d-flex flex-wrap align-items-center gap-2 tab-filter">
+                <button class="btn btn-sm btn-danger" id="btnExitNKFull" onclick="exitNKFull()"><i class="bi bi-fullscreen-exit me-1"></i>Thoát (Esc)</button>
                 <button class="btn btn-sm btn-outline-secondary" onclick="openDeletedNK()"><i class="bi bi-clock-history me-1"></i>Lượt đã xóa</button>
                 <button class="btn btn-sm btn-outline-secondary" onclick="openEditedNK()"><i class="bi bi-pencil-square me-1"></i>Lịch sử sửa</button>
                 <input type="date" id="nkFrom" class="form-control form-control-sm" style="width:140px" onchange="nkPage=0;renderNhatKy()" title="Từ ngày">

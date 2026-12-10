@@ -316,7 +316,6 @@ function enterApp() {
   document.querySelectorAll('.admin-only').forEach(el => { if (!isAdmin()) el.classList.add('d-none'); });
   document.querySelectorAll('.enter-only').forEach(el => { if (!canEnter()) el.classList.add('d-none'); });
   if (!canEnter()) { $('cardNhapViPham').classList.add('d-none'); $('colBangNhatKy').className = 'col-12'; }
-  applyNKFormVisibility();
 
   // Ngày mặc định (lấy theo file Excel gốc)
   $('inpNgay').value = new Date().toISOString().split('T')[0];
@@ -406,9 +405,6 @@ function submitViPham(e) {
   $('inpGhiChu').value = '';
   renderAll();
 }
-// Ẩn/hiện khung "Ghi nhận vi phạm" để bảng nhật ký rộng hơn (hữu ích trên màn hình nhỏ). Nhớ lựa chọn của người dùng.
-let nkFormHidden = false;
-try { nkFormHidden = localStorage.getItem('nkFormHidden') === '1'; } catch (e) {}
 // Cho bảng nhật ký cao vừa hết phần màn hình còn lại (thay cho chiều cao cố định 520px)
 function fitNKTable() {
   const el = $('nkScroll');
@@ -418,19 +414,36 @@ function fitNKTable() {
   el.style.maxHeight = Math.max(280, h) + 'px';
 }
 window.addEventListener('resize', fitNKTable);
-function applyNKFormVisibility() {
-  if (!canEnter()) return;   // người chỉ xem: khung nhập đã bị ẩn sẵn
-  $('cardNhapViPham').classList.toggle('d-none', nkFormHidden);
-  $('colBangNhatKy').className = nkFormHidden ? 'col-12' : 'col-lg-8';
-  $('icoToggleNK').className = (nkFormHidden ? 'bi bi-eye' : 'bi bi-eye-slash') + ' me-1';
-  $('txtToggleNK').textContent = nkFormHidden ? 'Hiện ghi nhận vi phạm' : 'Ẩn ghi nhận vi phạm';
-  fitNKTable();
+
+// Xem bảng nhật ký toàn màn hình (ẩn cả thanh địa chỉ, nút bấm...). ESC hoặc nút "Thoát" để quay lại.
+// Trình duyệt không hỗ trợ (ví dụ iPhone) thì phủ kín cửa sổ web thay thế.
+let nkFull = false;
+function setNKFull(on) {
+  nkFull = on;
+  $('nkCard').classList.toggle('nk-full', on);
+  document.body.style.overflow = on ? 'hidden' : '';
+  if (on) $('nkScroll').scrollTop = 0; else fitNKTable();
 }
-function toggleNKForm(show) {
-  nkFormHidden = (typeof show === 'boolean') ? !show : !nkFormHidden;
-  try { localStorage.setItem('nkFormHidden', nkFormHidden ? '1' : '0'); } catch (e) {}
-  applyNKFormVisibility();
+async function enterNKFull() {
+  const el = $('nkCard');
+  try {
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch (e) { /* không vào được chế độ toàn màn hình thật → dùng chế độ phủ kín cửa sổ */ }
+  setNKFull(true);
 }
+function exitNKFull() {
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fs) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} }
+  setNKFull(false);
+}
+function toggleNKFull() { if (nkFull) return exitNKFull(); return enterNKFull(); }
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+  if (nkFull && !(document.fullscreenElement || document.webkitFullscreenElement)) setNKFull(false);   // thoát bằng phím ESC
+}));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && nkFull && !(document.fullscreenElement || document.webkitFullscreenElement)) setNKFull(false);
+});
 function editNK(id) {
   const r = DB.nhatKy.find(x => x.id === id); if (!r) return;
   if (!canModifyNK(r)) return alert('Bạn chỉ được sửa dòng do NHAP_LIEU nhập trong vòng 48 giờ (không sửa được dòng do ADMIN nhập).');
@@ -443,7 +456,7 @@ function editNK(id) {
   $('inpDiemTru').value = r.diemTru; $('inpGhiChu').value = r.ghiChu;
   $('nkFormTitle').innerText = 'SỬA DÒNG NHẬT KÝ'; $('nkSubmitText').innerText = 'CẬP NHẬT';
   $('nkCancelEdit').classList.remove('d-none');
-  if (nkFormHidden) toggleNKForm(true);   // đang ẩn thì tự hiện lại để sửa
+  if (nkFull) exitNKFull();   // đang xem toàn màn hình thì thoát ra để sửa
   $('cardNhapViPham').scrollIntoView({ behavior: 'smooth' });
 }
 function cancelEditNK(silent) {
