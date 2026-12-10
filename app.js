@@ -30,6 +30,28 @@ function canModifyNK(r) {
   if (r.vaiTroNhap !== 'NHAP_LIEU') return false;   // dòng do ADMIN nhập (hoặc không rõ người nhập)
   return Date.now() <= nkEditDeadline(r);
 }
+// Điểm sổ đầu bài (bảng diem_sdb): cùng quy tắc với nhật ký — NHAP_LIEU chỉ sửa/xóa ô do NHAP_LIEU nhập trong 48 giờ,
+// ô do ADMIN nhập hoặc quá hạn thì bị khóa. Ô còn trống thì nhập mới được. Quy tắc thật: supabase/migration_v40_bao_mat.sql
+function canModifySDB(row, tuan) {
+  if (!currentUser || !row) return false;
+  if (isAdmin()) return true;
+  if (currentUser.role !== 'NHAP_LIEU') return false;
+  if (row.scores[tuan] === undefined) return true;            // ô trống: nhập mới
+  const m = row.meta && row.meta[tuan];
+  if (!m || m.vaiTro !== 'NHAP_LIEU') return false;           // do ADMIN nhập (hoặc không rõ người nhập)
+  const t = m.taoLuc ? new Date(m.taoLuc).getTime() : Date.now();
+  return Date.now() <= t + NK_EDIT_HOURS * 3600 * 1000;
+}
+function sdbCellTitle(row, tuan) {
+  if (!currentUser || currentUser.role !== 'NHAP_LIEU' || row.scores[tuan] === undefined) return '';
+  return canModifySDB(row, tuan) ? 'Điểm do NHAP_LIEU nhập: còn sửa/xóa được trong vòng ' + nkRemainText({ taoLuc: row.meta[tuan].taoLuc })
+    : 'Ô bị khóa: do ADMIN nhập hoặc đã quá 48 giờ — chỉ ADMIN sửa được';
+}
+function markSDBEntered(row, tuan, wasEmpty) {                 // phản chiếu trigger trên máy chủ để giao diện khóa đúng ngay
+  row.meta = row.meta || {};
+  if (wasEmpty) row.meta[tuan] = { taoLuc: new Date().toISOString(), vaiTro: currentUser.role };
+  else if (isAdmin() && row.meta[tuan]) row.meta[tuan].vaiTro = 'ADMIN';
+}
 function nkRemainText(r) {
   const left = nkEditDeadline(r) - Date.now();
   if (left <= 0) return '';
@@ -80,8 +102,8 @@ function normalizeDB() {
     const k = N(r.lop) + '|' + N(r.hoTen);
     if (!r.ngaySinh && cnt[k] === 1) r.ngaySinh = one[k].ngaySinh;   // E: tự điền ngày sinh khi không trùng tên
   });
-  DB.diemSoDauBai.forEach(r => { r.scores = r.scores || {}; });
-  lopList().forEach(l => { if (!DB.diemSoDauBai.find(x => x.lop === l)) DB.diemSoDauBai.push({ lop: l, scores: {} }); });
+  DB.diemSoDauBai.forEach(r => { r.scores = r.scores || {}; r.meta = r.meta || {}; });
+  lopList().forEach(l => { if (!DB.diemSoDauBai.find(x => x.lop === l)) DB.diemSoDauBai.push({ lop: l, scores: {}, meta: {} }); });
 }
 
 function ensureIds() {   // mỗi dòng nhật ký / học sinh / lỗi cần một ID duy nhất (UUID) để ghi lên đám mây
@@ -155,11 +177,11 @@ const DB_TABLES = {
       .filter(t => row.scores[t] !== null && row.scores[t] !== undefined && row.scores[t] !== '')
       .map(t => ({ lop: row.lop, tuan: Number(t), diem: Number(row.scores[t]) }))),
     setRows: v => {
-      DB.diemSoDauBai = Object.keys(DB.nhomLop).map(lop => ({ lop, scores: {} }));
-      v.forEach(r => { const row = DB.diemSoDauBai.find(x => x.lop === r.lop); if (row) row.scores[r.tuan] = r.diem; });
+      DB.diemSoDauBai = Object.keys(DB.nhomLop).map(lop => ({ lop, scores: {}, meta: {} }));
+      v.forEach(r => { const row = DB.diemSoDauBai.find(x => x.lop === r.lop); if (row) { row.scores[r.tuan] = r.diem; row.meta[r.tuan] = { taoLuc: r.taoLuc, vaiTro: r.vaiTro }; } });
     },
     to: r => ({ id: r.lop + '|' + r.tuan, lop: r.lop, tuan: r.tuan, diem: r.diem }),
-    from: d => ({ lop: d.lop, tuan: d.tuan, diem: Number(d.diem) })
+    from: d => ({ lop: d.lop, tuan: d.tuan, diem: Number(d.diem), taoLuc: d.created_at, vaiTro: d.vai_tro_nhap || '' })
   }
 };
 
@@ -170,7 +192,11 @@ function takeSnap(name) {
   snap[name] = new Map(t.rows().map((r, i) => { const d = t.to(r, i); return [d[t.pk], JSON.stringify(d)]; }));
 }
 
-// So với ảnh chụp: dòng mới → INSERT, dòng đổi → UPDATE, dòng bị xóa → DELETE
+// Máy chủ từ chối vì không đủ quyền (RLS / trigger): mã 42501
+const isRLSError = e => !!e && (e.code === '42501' || /row-level security|permission denied/i.test(e.message || ''));
+const DENIED_MSG = 'Một số thay đổi bị máy chủ từ chối (dòng do ADMIN nhập, đã quá 48 giờ kể từ lúc nhập, hoặc không đủ quyền) — đã tải lại dữ liệu đúng từ máy chủ.';
+
+// So với ảnh chụp: dòng mới → INSERT, dòng đổi → UPDATE, dòng bị xóa → DELETE. Trả về thông báo nếu có dòng bị từ chối.
 async function flushTable(name) {
   const t = DB_TABLES[name];
   const cur = new Map();
@@ -178,12 +204,18 @@ async function flushTable(name) {
   const prev = snap[name] || new Map();
   const ups = [...cur.values()].filter(v => prev.get(v.d[t.pk]) !== v.j);
   const dels = [...prev.keys()].filter(k => !cur.has(k));
+  let denied = false;
   for (const part of chunk(ups, 500)) {
     const { error } = await sb.from(name).upsert(part.map(v => v.d), { onConflict: t.pk });
-    if (error) throw new Error(`${name}: ${error.message}`);
-    part.forEach(v => prev.set(v.d[t.pk], v.j));
+    if (!error) { part.forEach(v => prev.set(v.d[t.pk], v.j)); continue; }
+    if (!isRLSError(error)) throw new Error(`${name}: ${error.message}`);
+    for (const v of part) {          // 1 dòng bị từ chối làm hỏng cả lô → thử lại từng dòng để vẫn lưu phần được phép
+      const r = await sb.from(name).upsert([v.d], { onConflict: t.pk });
+      if (!r.error) prev.set(v.d[t.pk], v.j);
+      else if (isRLSError(r.error)) denied = true;
+      else throw new Error(`${name}: ${r.error.message}`);
+    }
   }
-  let denied = false;
   for (const part of chunk(dels, 200)) {
     const { data, error } = await sb.from(name).delete().in(t.pk, part).select(t.pk);
     if (error) throw new Error(`${name}: ${error.message}`);
@@ -192,10 +224,8 @@ async function flushTable(name) {
     if (gone.size < part.length) denied = true;   // máy chủ từ chối (không đủ quyền / dòng do ADMIN nhập / quá hạn 48 giờ)
   }
   snap[name] = prev;
-  if (denied) {
-    scheduleReload(name);                          // tải lại đúng dữ liệu trên đám mây
-    setSync('err', 'Một số dòng không được phép xóa (dòng do ADMIN nhập hoặc quá 48 giờ kể từ lúc nhập) — đã tải lại dữ liệu.');
-  }
+  if (denied) { scheduleReload(name); return DENIED_MSG; }   // tải lại đúng dữ liệu trên đám mây, bỏ phần bị từ chối
+  return '';
 }
 
 function scheduleFlush() { clearTimeout(flushTimer); flushTimer = setTimeout(flushCloud, 400); }
@@ -205,13 +235,14 @@ async function flushCloud() {
   if (flushing) { flushAgain = true; return; }
   flushing = true;
   setSync('busy');
+  let notice = '';
   try {
     do {
       flushAgain = false;
       dirty = false;
-      for (const name of Object.keys(DB_TABLES)) await flushTable(name);
+      for (const name of Object.keys(DB_TABLES)) { const n = await flushTable(name); if (n) notice = n; }
     } while (flushAgain);
-    setSync('ok');
+    if (notice) { setSync('err', notice); alert(notice); } else setSync('ok');
   } catch (err) {
     dirty = true;
     setSync('err', err.message);
@@ -724,7 +755,7 @@ function renderSoDauBai() {
     const avg = entered.length ? (entered.reduce((a, b) => a + b, 0) / entered.length) : null;
     const d = dt[row.lop] ? dt[row.lop][Number(tuan) - 1] : null;
     return `<tr><td>${idx + 1}</td><td class="fw-bold">${esc(row.lop)}</td>
-      <td><input type="number" step="0.1" class="form-control form-control-sm sdb-input" data-lop="${esc(row.lop)}" value="${val}" ${canEnter() ? '' : 'disabled'}></td>
+      <td><input type="number" step="0.1" class="form-control form-control-sm sdb-input" data-lop="${esc(row.lop)}" value="${val}" ${canModifySDB(row, tuan) ? '' : 'disabled'} title="${esc(sdbCellTitle(row, tuan))}"></td>
       <td class="fw-bold ${d !== null && d < 90 ? 'text-danger' : 'text-success'}">${d === null ? '-' : Core.round2(d)}</td>
       <td class="fw-bold text-primary">${avg === null ? '-' : Core.round2(avg)}</td>
       <td class="small text-muted">${entered.length} tuần đã nhập</td></tr>`;
@@ -732,14 +763,19 @@ function renderSoDauBai() {
 }
 function saveSoDauBaiTuan() {
   if (!canEnter()) return;
-  const tuan = $('sdbTuanSelect').value;
+  const tuan = $('sdbTuanSelect').value, locked = [];
   document.querySelectorAll('.sdb-input').forEach(inp => {
     const obj = DB.diemSoDauBai.find(x => x.lop === inp.getAttribute('data-lop'));
     if (!obj) return;
-    if (inp.value === '') delete obj.scores[tuan]; else obj.scores[tuan] = Number(inp.value);
+    const had = obj.scores[tuan] !== undefined, nv = inp.value === '' ? undefined : Number(inp.value);
+    if (nv === obj.scores[tuan]) return;                       // không đổi
+    if (!canModifySDB(obj, tuan)) { locked.push(obj.lop); return; }
+    if (nv === undefined) { delete obj.scores[tuan]; delete obj.meta[tuan]; }
+    else { obj.scores[tuan] = nv; markSDBEntered(obj, tuan, !had); }
   });
   saveStorage(); renderAll();
-  alert(`Đã lưu điểm Sổ đầu bài Tuần ${tuan} và tự động cập nhật toàn bộ bảng tổng hợp!`);
+  alert(`Đã lưu điểm Sổ đầu bài Tuần ${tuan} và tự động cập nhật toàn bộ bảng tổng hợp!`
+    + (locked.length ? `\n\nKhông sửa được lớp: ${locked.join(', ')} (điểm do ADMIN nhập hoặc đã quá 48 giờ — chỉ ADMIN sửa được).` : ''));
 }
 function renderSDBMatrix() {
   const weeks = Core.getWeeks(DB);
@@ -748,13 +784,14 @@ function renderSDBMatrix() {
   $('tblSDBMatrix').querySelector('tbody').innerHTML = DB.diemSoDauBai.map((row, i) =>
     `<tr><td class="sticky-col">${i + 1}</td><td class="sticky-col2 fw-bold">${esc(row.lop)}</td>` + weeks.map(w => {
       const v = row.scores[String(w.t)];
-      return `<td class="p-0" style="background:#fffde7"><input class="cell-input form-control form-control-sm border-0 bg-transparent" type="number" step="0.1" ${canEnter() ? '' : 'disabled'} value="${v === undefined ? '' : v}" onchange="setSDB(${i},${w.t},this.value)"></td>`;
+      return `<td class="p-0" style="background:#fffde7"><input class="cell-input form-control form-control-sm border-0 bg-transparent" type="number" step="0.1" ${canModifySDB(row, String(w.t)) ? '' : 'disabled'} title="${esc(sdbCellTitle(row, String(w.t)))}" value="${v === undefined ? '' : v}" onchange="setSDB(${i},${w.t},this.value)"></td>`;
     }).join('') + '</tr>').join('');
 }
 function setSDB(i, t, v) {
   if (!canEnter()) return;
-  const row = DB.diemSoDauBai[i];
-  if (v === '') delete row.scores[String(t)]; else row.scores[String(t)] = Number(v);
+  const row = DB.diemSoDauBai[i], k = String(t), had = row.scores[k] !== undefined;
+  if (!canModifySDB(row, k)) { renderAll(); return alert('Ô này do ADMIN nhập hoặc đã quá 48 giờ — chỉ ADMIN sửa được.'); }
+  if (v === '') { delete row.scores[k]; delete row.meta[k]; } else { row.scores[k] = Number(v); markSDBEntered(row, k, !had); }
   saveStorage(); renderAll(['sdb']);
 }
 function renderDiemTuan() {
@@ -996,7 +1033,7 @@ function addLop() {
   if (!/^\d{2}[A-Z]\d+$/.test(name)) return alert('Mã lớp dạng 10A10, 12D8...');
   if (DB.nhomLop[name]) return alert('Lớp này đã tồn tại.');
   DB.nhomLop[name] = $('newLopGroup').value;
-  DB.diemSoDauBai.push({ lop: name, scores: {} });
+  DB.diemSoDauBai.push({ lop: name, scores: {}, meta: {} });
   saveStorage(); $('newLopName').value = ''; initFormDropdowns(); renderAll();
   alert(`Đã thêm lớp ${name}. Hãy thêm học sinh cho lớp ở bảng bên dưới; nếu có GVCN, thêm vào tab 6.`);
 }
@@ -1507,7 +1544,7 @@ function huongDanHTML() {
     <li><b>Nhật ký vi phạm (tab 1):</b> chọn Ngày → Lớp → Học sinh (ngày sinh tự điền; lớp có 2 bạn trùng tên thì chọn theo ngày sinh trong ngoặc) → Lỗi (điểm trừ tự lấy theo danh mục lỗi, có thể chỉnh). Mỗi lần ghi nhận 1 lỗi; vi phạm nhiều lỗi thì ghi thêm dòng. ADMIN sửa/xóa được mọi dòng; tài khoản NHAP_LIEU chỉ sửa/xóa được dòng <b>do NHAP_LIEU nhập trong vòng 48 giờ</b> (của bất kỳ tài khoản NHAP_LIEU nào), <b>không</b> đụng được dòng do ADMIN nhập (xóa vẫn phải nhập lý do).</li>
     <li><b>Bảng thi đua (tab 2):</b> chọn khoảng ngày. Các cột điểm trừ tự cộng theo loại lỗi; <b>Tổng điểm = trung bình điểm các tuần</b> trong khoảng (tuần tính theo ngày thứ Hai). Đặt đúng 1 tuần để xem chi tiết lỗi của tuần đó.</li>
     <li><b>Thi đua tuần/tháng 2 khối (tab 3):</b> chọn Tuần 1…38 hoặc Tháng 9…5 → bảng chia "Đồng chất lượng" và "Thường", xếp từ cao xuống thấp, có hạng trong nhóm. Đổi nhóm của lớp ở tab 5.</li>
-    <li><b>Sổ đầu bài & điểm tuần (tab 4):</b> cuối mỗi tuần nhập điểm sổ đầu bài từng lớp (theo tuần hoặc bảng 38 tuần). <b>Điểm tuần = Điểm sổ đầu bài − Điểm trừ trong tuần.</b> Tuần chưa nhập thì không tính vào trung bình. Chỉ cần đặt ngày thứ Hai của Tuần 1.</li>
+    <li><b>Sổ đầu bài & điểm tuần (tab 4):</b> cuối mỗi tuần nhập điểm sổ đầu bài từng lớp (theo tuần hoặc bảng 38 tuần). <b>Điểm tuần = Điểm sổ đầu bài − Điểm trừ trong tuần.</b> Tuần chưa nhập thì không tính vào trung bình. Chỉ cần đặt ngày thứ Hai của Tuần 1. Tài khoản NHAP_LIEU chỉ sửa/xóa được điểm <b>do NHAP_LIEU nhập trong 48 giờ</b>; ô do ADMIN nhập hoặc quá 48 giờ bị khóa (ô xám, rê chuột để xem lý do).</li>
     <li><b>Tổng hợp tháng/HK/năm (tab 5):</b> Điểm tháng = TB các tuần trong tháng; HK I = TB T9–T1; HK II = TB T2–T5; Cả năm = TB (HK I, HK II). Có xếp hạng toàn trường và xếp hạng theo nhóm lớp (đồng hạng khi bằng điểm).</li>
     <li><b>Thi đua GVCN (tab 6):</b> TC12→TC17 tự tính từ nhật ký vi phạm của lớp chủ nhiệm trong đợt (sửa 2 ô ngày để đổi đợt; nút "Ngưỡng điểm" để đổi ngưỡng). TC1→TC11, TC18→TC20 và điểm thưởng do bộ phận phụ trách chấm (mặc định 5đ). Xếp loại: ≥90 A; ≥70 B; ≥50 C; còn lại "Không xét".</li>
     <li><b>Tổng hợp theo lớp / theo học sinh (tab 7, 8):</b> lọc theo khoảng ngày và theo lỗi; có bảng thống kê từng lỗi (số lượt, số học sinh vi phạm, điểm trừ). "Số học sinh vi phạm" đếm số người khác nhau theo Lớp + Họ tên + Ngày sinh.</li>
@@ -1515,7 +1552,7 @@ function huongDanHTML() {
     <li><b>DS học sinh & lỗi (tab 10):</b> ADMIN thêm/sửa/xóa học sinh, thêm lớp mới, sửa tên lỗi/điểm trừ/ghi chú, thêm lỗi. Các bảng khác tự cập nhật.</li>
     <li><b>Xuất / Nạp Excel:</b> "Xuất Excel" tạo file nhiều sheet giống file gốc (giá trị đã tính). "Nạp Excel" (ADMIN) đọc file có cùng bố cục file SO_THI_DUA gốc để cập nhật nhật ký, học sinh, lỗi, sổ đầu bài, nhóm lớp, GVCN. Mỗi bảng có nút "Xuất bảng" và nút In.</li>
   </ol>
-  <div class="hint">Phân quyền: ADMIN (toàn quyền) • NHAP_LIEU (ghi vi phạm, nhập điểm sổ đầu bài, sửa/xóa dòng vi phạm do NHAP_LIEU nhập trong 48 giờ, không đụng được dòng của ADMIN; sửa tên GVCN, điểm nhập tay và điểm thưởng ở tab 6) • XEM_BAO_CAO (chỉ xem).</div>`;
+  <div class="hint">Phân quyền: ADMIN (toàn quyền) • NHAP_LIEU (ghi vi phạm, nhập điểm sổ đầu bài, sửa/xóa dòng vi phạm và điểm sổ đầu bài do NHAP_LIEU nhập trong 48 giờ, không đụng được dữ liệu của ADMIN; sửa tên GVCN, điểm nhập tay và điểm thưởng ở tab 6) • XEM_BAO_CAO (chỉ xem).</div>`;
 }
 
 // ===== IN TỪNG BẢNG (chỉ bảng, giữ màu nền và định dạng) =====

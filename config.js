@@ -4,6 +4,7 @@
 // trên Supabase, KHÔNG nằm trong file này.
 // =========================================================================
 const APP_CONFIG = {
+  appVersion: "v40",
   schoolName: "TRƯỜNG THPT MỸ ĐỨC C",
   schoolYear: "2026 - 2027",
 
