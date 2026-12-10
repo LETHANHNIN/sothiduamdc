@@ -438,11 +438,46 @@ function exitNKFull() {
   setNKFull(false);
 }
 function toggleNKFull() { if (nkFull) return exitNKFull(); return enterNKFull(); }
+
+// ---- Toàn màn hình cho các tab có bảng khác (tab nào cũng có nút "Xem toàn màn hình" ở thanh công cụ trên cùng) ----
+const FULL_TABS = ['tabBTD', 'tabTT', 'tabSDB', 'tabTH', 'tabGV', 'tabTL', 'tabTHS', 'tabXH', 'tabDM'];
+let fullPane = null;
+function setPaneFull(el) {
+  if (fullPane) fullPane.classList.remove('pane-full');
+  fullPane = el || null;
+  if (fullPane) { fullPane.classList.add('pane-full'); fullPane.scrollTop = 0; }
+  document.body.style.overflow = (fullPane || nkFull) ? 'hidden' : '';
+}
+async function enterPaneFull(id) {
+  const el = $(id);
+  try {
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch (e) { /* dùng chế độ phủ kín cửa sổ */ }
+  setPaneFull(el);
+}
+function exitPaneFull() {
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fs) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} }
+  setPaneFull(null);
+}
+function initPaneFullButtons() {
+  FULL_TABS.forEach(id => {
+    const pane = $(id); if (!pane) return;
+    const bar = pane.querySelector(':scope > .no-print') || pane.insertAdjacentElement('afterbegin', Object.assign(document.createElement('div'), { className: 'd-flex flex-wrap gap-2 mb-2 no-print' }));
+    bar.insertAdjacentHTML('afterbegin',
+      `<button class="btn btn-sm btn-primary pane-enter-btn" onclick="enterPaneFull('${id}')"><i class="bi bi-fullscreen me-1"></i>Xem toàn màn hình</button>` +
+      `<button class="btn btn-sm btn-danger pane-exit-btn" onclick="exitPaneFull()"><i class="bi bi-fullscreen-exit me-1"></i>Thoát (Esc)</button>`);
+  });
+}
+initPaneFullButtons();
+
+// ESC / thoát toàn màn hình thật bằng cách khác → trả giao diện về như cũ (dùng chung cho mọi chế độ)
 ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
-  if (nkFull && !(document.fullscreenElement || document.webkitFullscreenElement)) setNKFull(false);   // thoát bằng phím ESC
+  if (!(document.fullscreenElement || document.webkitFullscreenElement)) { if (nkFull) setNKFull(false); if (fullPane) setPaneFull(null); }
 }));
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && nkFull && !(document.fullscreenElement || document.webkitFullscreenElement)) setNKFull(false);
+  if (e.key === 'Escape' && !(document.fullscreenElement || document.webkitFullscreenElement)) { if (nkFull) setNKFull(false); if (fullPane) setPaneFull(null); }
 });
 function editNK(id) {
   const r = DB.nhatKy.find(x => x.id === id); if (!r) return;

@@ -59,6 +59,14 @@
     #nkCard.nk-full table { font-size: 12px; margin-bottom: 0; }
     #nkCard.nk-full th, #nkCard.nk-full td { padding: 1px 5px !important; line-height: 1.25; }
     #nkCard.nk-full .btn-group-sm > .btn { padding-top: 0; padding-bottom: 0; }
+      /* Toàn màn hình cho các tab có bảng: cả tab phủ kín màn hình, bảng không còn bị giới hạn chiều cao, chữ gọn hơn */
+    .pane-exit-btn { display: none; }
+    .tab-pane-custom.pane-full { position: fixed; inset: 0; z-index: 2000; background: #f0f2f5; overflow: auto; padding: 8px 10px; }
+    .pane-full .pane-exit-btn { display: inline-block; }
+    .pane-full .pane-enter-btn { display: none; }
+    .pane-full .table-responsive { max-height: none !important; overflow: visible !important; }   /* để tiêu đề bảng dính theo khung cuộn của cả tab */
+    .pane-full table { font-size: 12px; }
+    .pane-full th, .pane-full td { padding-top: 1px !important; padding-bottom: 1px !important; line-height: 1.25; }
   </style>
 </head>
 <body>
