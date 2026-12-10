@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sổ Thi Đua - Trường THPT Mỹ Đức C</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <!-- Thư viện đọc/xuất file Excel (.xlsx) trực tiếp trên trình duyệt -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <!-- Google Identity Services (Đăng nhập Gmail) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <style>
+    body { background-color: #f0f2f5; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .login-wrapper { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #0d47a1 0%, #1976d2 100%); }
+    .login-card { width: 100%; max-width: 420px; border-radius: 16px; border: none; box-shadow: 0 15px 35px rgba(0,0,0,0.25); }
+    .navbar-custom { background: linear-gradient(90deg, #0d47a1, #1565c0); }
+    .nav-pills .nav-link { color: #495057; font-weight: 600; font-size: 13px; border-radius: 8px; white-space: nowrap; }
+    .nav-pills .nav-link.active { background-color: #1565c0; color: #fff; }
+    /* Tên người: xanh lam #1F6FEB, in đậm */
+    .ten-nguoi, input.ten-nguoi { color: #1F6FEB !important; font-weight: 700; }
+    /* Bảng thống kê: chữ đậm, nền xanh ngọc */
+    .stat-table { font-weight: 700; }
+    .stat-table thead th { background-color: #00695c !important; color: #fff !important; border-color: #004d40 !important; }
+    .stat-table tbody tr:nth-child(odd) { background-color: #e0f2f1; }
+    .stat-table tbody tr:nth-child(even) { background-color: #f5fbfa; }
+    .stat-table tbody td { color: #004d40; }
+    /* Dòng TỔNG CỘNG: nền xanh ngọc đậm, chữ trắng (ghi đè nền đen của table-dark) */
+    .stat-table tbody tr.table-dark > td { background-color: #004d40 !important; color: #fff !important; }
+    .stat-table tbody td.text-danger, .stat-table tbody td.text-danger * { color: #b71c1c !important; }
+    #mainNav .dropdown-item.active { background-color: #1565c0; color: #fff; }
+    #mainNav .dropdown-menu { font-size: 13px; min-width: 260px; z-index: 1100; }   /* cao hơn tiêu đề bảng (sticky-top = 1020) */
+    .th-blue th { background-color: #1565c0 !important; color: #fff !important; border-color: #0d47a1 !important; }
+    .table-sm th, .table-sm td { font-size: 13px; vertical-align: middle; white-space: nowrap; }
+    .table th.wrap { white-space: normal; min-width: 70px; text-align: center; font-size: 12px; }
+    .card { border: none; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.05); }
+    .rank1 { background:#ffd54f !important; font-weight:700; } .rank2 { background:#e0e0e0 !important; font-weight:700; } .rank3 { background:#ffcc80 !important; font-weight:700; }
+    .grp-row td { background:#e3f2fd !important; font-weight:700; color:#0d47a1; }
+    .cell-auto { background:#e8f5e9; } .cell-over { background:#fff59d; cursor:pointer; }
+    .cell-input { width:62px; padding:1px 4px; font-size:12px; text-align:center; }
+    .sticky-col { position: sticky; left: 0; background: #fff; z-index: 1; }
+    .sticky-col2 { position: sticky; left: 46px; background: #fff; z-index: 1; }
+    thead .sticky-col, thead .sticky-col2 { z-index: 3; }
+    .hint { font-size: 12px; color:#6c757d; }
+    @media print {
+      .no-print, #mainNav, .navbar, .tab-filter { display:none !important; }
+      body { background:#fff; }
+      .tab-pane-custom.d-none { display:none !important; }
+      .table-responsive { max-height:none !important; overflow:visible !important; }
+      .card { box-shadow:none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- MÀN HÌNH ĐĂNG NHẬP GMAIL ĐƯỢC CẤP QUYỀN -->
+<div id="loginScreen" class="login-wrapper p-3">
+  <div class="card login-card p-4 bg-white">
+    <div class="text-center mb-3">
+      <img src="assets/dtn-logo.png" alt="Đoàn TNCS Hồ Chí Minh" class="mb-2" style="width:110px;height:auto;">
+      <h5 class="fw-bold text-primary mb-0">SỔ THI ĐUA</h5>
+      <small class="text-muted">Trường THPT Mỹ Đức C • Năm học 2026 - 2027</small>
+    </div>
+    <div id="loginError" class="alert alert-danger small py-2 d-none"></div>
+    <button onclick="loginWithGoogle()" class="btn btn-primary w-100 fw-bold py-2">
+      <i class="bi bi-google me-2"></i>ĐĂNG NHẬP BẰNG GMAIL
+    </button>
+    <div class="mt-3 small text-muted">Chỉ các tài khoản Gmail đã được Admin cấp quyền mới vào được hệ thống.</div>
+  </div>
+</div>
+
+<!-- GIAO DIỆN CHÍNH SAU KHI ĐĂNG NHẬP -->
+<div id="mainApp" class="d-none">
+  <nav class="navbar navbar-dark navbar-custom px-3 py-2 shadow-sm">
+    <div class="container-fluid">
+      <span class="navbar-brand fw-bold fs-6"><i class="bi bi-journal-check me-2"></i>SỔ THI ĐUA — THPT MỸ ĐỨC C</span>
+      <div class="d-flex align-items-center gap-2 text-white small flex-wrap">
+        <span id="syncStatus" class="me-2"><i class="bi bi-database-check text-warning me-1"></i>Dữ liệu sẵn sàng</span>
+        <span class="badge bg-warning text-dark" id="navRoleBadge">ADMIN</span>
+        <span id="navUserName" class="d-none d-md-inline"></span>
+        <button class="btn btn-sm btn-outline-light" onclick="window.print()" title="In bảng đang xem"><i class="bi bi-printer me-1"></i>In</button>
+        <button class="btn btn-sm btn-light text-success fw-bold" onclick="exportToExcelFile()"><i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel</button>
+        <label class="btn btn-sm btn-outline-light mb-0 admin-only" style="cursor:pointer;">
+          <i class="bi bi-upload me-1"></i>Nạp Excel
+          <input type="file" accept=".xlsx" class="d-none" onchange="importFromExcelFile(event)">
+        </label>
+        <button class="btn btn-sm btn-danger" onclick="logout()" title="Đăng xuất"><i class="bi bi-power"></i></button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid px-3 px-md-4 mt-3">
+    <!-- THANH ĐIỀU HƯỚNG: MỖI TAB TƯƠNG ỨNG CÁC SHEET TRONG EXCEL -->
+    <!-- THANH MENU NGANG: NHÓM CÁC TAB THEO CHỨC NĂNG -->
+    <ul class="nav nav-pills bg-white p-2 rounded-3 shadow-sm mb-3 gap-1" id="mainNav">
+
+      <li class="nav-item dropdown">
+        <button class="nav-link dropdown-toggle active" data-bs-toggle="dropdown" type="button"><i class="bi bi-pencil-square me-1"></i>Nhập liệu</button>
+        <ul class="dropdown-menu shadow">
+          <li><button class="dropdown-item active" onclick="switchTab('tabNK', this)"><i class="bi bi-pencil-square me-2"></i>1. Nhật Ký Vi Phạm</button></li>
+          <li><button class="dropdown-item" onclick="switchTab('tabSDB', this)"><i class="bi bi-book me-2"></i>4. Sổ Đầu Bài & Điểm Tuần</button></li>
+        </ul>
+      </li>
+
+      <li class="nav-item dropdown">
+        <button class="nav-link dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-trophy me-1"></i>Thi đua</button>
+        <ul class="dropdown-menu shadow">
+          <li><button class="dropdown-item" onclick="switchTab('tabBTD', this)"><i class="bi bi-trophy me-2"></i>2. Bảng Thi Đua</button></li>
+          <li><button class="dropdown-item" onclick="switchTab('tabTT', this)"><i class="bi bi-calendar-week me-2"></i>3. Thi Đua Tuần/Tháng (2 khối)</button></li>
+          <li><button class="dropdown-item" onclick="switchTab('tabTH', this)"><i class="bi bi-bar-chart-steps me-2"></i>5. Tổng Hợp Tháng/HK/Năm</button></li>
+          <li><button class="dropdown-item" onclick="switchTab('tabGV', this)"><i class="bi bi-person-badge me-2"></i>6. Thi Đua GVCN</button></li>
+        </ul>
+      </li>
+
+      <li class="nav-item dropdown">
+        <button class="nav-link dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-diagram-3 me-1"></i>Báo cáo</button>
+        <ul class="dropdown-menu shadow">
+          <li><button class="dropdown-item" onclick="switchTab('tabTL', this)"><i class="bi bi-diagram-3 me-2"></i>7. Tổng Hợp Theo Lớp</button></li>
+          <li><button class="dropdown-item" onclick="switchTab('tabTHS', this)"><i class="bi bi-person-lines-fill me-2"></i>8. Tổng Hợp Theo HS</button></li>
+          <li><button class="dropdown-item" onclick="switchTab('tabXH', this)"><i class="bi bi-list-ol me-2"></i>9. Xếp Hạng HS & Lớp</button></li>
+        </ul>
+      </li>
+
+      <li class="nav-item dropdown">
+        <button class="nav-link dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-gear me-1"></i>Quản trị</button>
+        <ul class="dropdown-menu shadow">
+          <li><button class="dropdown-item" onclick="switchTab('tabDM', this)"><i class="bi bi-people me-2"></i>10. DS Học Sinh & Lỗi</button></li>
+          <li class="admin-only"><button class="dropdown-item" onclick="switchTab('tabCloud', this)"><i class="bi bi-cloud-arrow-up me-2"></i>11. Đồng Bộ / Sao Lưu</button></li>
+        </ul>
+      </li>
+
+      <li class="nav-item">
+        <button class="nav-link" onclick="switchTab('tabHD', this)"><i class="bi bi-question-circle me-1"></i>Hướng dẫn</button>
+      </li>
+    </ul>
+
+    <!-- TAB 1: NHẬT KÝ VI PHẠM (NhatKy_ViPham) -->
+    <div id="tabNK" class="tab-pane-custom">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblNhatKy', 'Nhật ký vi phạm')"><i class="bi bi-printer me-1"></i>In: Nhật ký vi phạm</button> </div>
+      <div id="nkWarn" class="alert alert-warning small py-2 d-none"></div>
+      <div class="row g-3">
+        <div class="col-lg-4" id="cardNhapViPham">
+          <div class="card p-3 no-print">
+            <h6 class="fw-bold text-primary border-bottom pb-2"><i class="bi bi-plus-circle me-1"></i><span id="nkFormTitle">GHI NHẬN VI PHẠM</span></h6>
+            <form onsubmit="submitViPham(event)">
+              <div class="mb-2">
+                <label class="form-label small fw-bold">Ngày vi phạm</label>
+                <input type="date" id="inpNgay" class="form-control form-control-sm" required>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-4">
+                  <label class="form-label small fw-bold">Lớp</label>
+                  <select id="selLop" class="form-select form-select-sm" onchange="onSelectLop()" required></select>
+                </div>
+                <div class="col-8">
+                  <label class="form-label small fw-bold">Học sinh</label>
+                  <select id="selHocSinh" class="form-select form-select-sm" onchange="onSelectHS()" required></select>
+                </div>
+              </div>
+              <div class="mb-2">
+                <label class="form-label small fw-bold">Ngày sinh (tự điền)</label>
+                <input type="text" id="inpNgaySinh" class="form-control form-control-sm bg-light" readonly>
+                <div class="hint">Lớp có 2 bạn trùng tên: chọn đúng bạn theo ngày sinh hiển thị trong ngoặc.</div>
+              </div>
+              <div class="mb-2">
+                <label class="form-label small fw-bold">Lỗi vi phạm</label>
+                <select id="selLoi" class="form-select form-select-sm" onchange="onSelectLoi()" required></select>
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-4">
+                  <label class="form-label small fw-bold">Điểm trừ</label>
+                  <input type="number" step="0.5" min="0" id="inpDiemTru" class="form-control form-control-sm fw-bold text-danger">
+                </div>
+                <div class="col-8">
+                  <label class="form-label small fw-bold">Ghi chú</label>
+                  <input type="text" id="inpGhiChu" class="form-control form-control-sm" placeholder="Chi tiết vi phạm...">
+                </div>
+              </div>
+              <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1 fw-bold py-2"><i class="bi bi-check2-circle me-1"></i><span id="nkSubmitText">LƯU VI PHẠM & TÍNH ĐIỂM</span></button>
+                <button type="button" id="nkCancelEdit" class="btn btn-outline-secondary btn-sm d-none" onclick="cancelEditNK()">Hủy</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="col-lg-8" id="colBangNhatKy">
+          <div class="card p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-2">
+              <h6 class="fw-bold mb-0">NHẬT KÝ VI PHẠM (<span id="nkTotalCount" class="text-primary">0</span> lượt<span id="nkFilteredNote"></span>)</h6>
+              <div class="d-flex flex-wrap align-items-center gap-2 tab-filter">
+                <button class="btn btn-sm btn-outline-secondary" onclick="openDeletedNK()"><i class="bi bi-clock-history me-1"></i>Lượt đã xóa</button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="openEditedNK()"><i class="bi bi-pencil-square me-1"></i>Lịch sử sửa</button>
+                <input type="date" id="nkFrom" class="form-control form-control-sm" style="width:140px" onchange="nkPage=0;renderNhatKy()" title="Từ ngày">
+                <input type="date" id="nkTo" class="form-control form-control-sm" style="width:140px" onchange="nkPage=0;renderNhatKy()" title="Đến ngày">
+                <input type="text" id="searchNK" class="form-control form-control-sm" style="width:200px" placeholder="Tìm tên HS, lớp, lỗi, ghi chú..." oninput="nkPage=0;renderNhatKy()">
+                <select id="nkSort" class="form-select form-select-sm" style="width:210px" onchange="nkPage=0;renderNhatKy()" title="Sắp xếp">
+                  <option value="ngayMoi">Sắp xếp: Ngày vi phạm mới nhất</option>
+                  <option value="nhapMoi">Sắp xếp: Ngày nhập mới nhất</option>
+                  <option value="lop">Sắp xếp: Theo lớp</option>
+                  <option value="loi">Sắp xếp: Theo lỗi vi phạm</option>
+                  <option value="hoTen">Sắp xếp: Theo họ tên HS</option>
+                  <option value="diemTru">Sắp xếp: Điểm trừ cao nhất</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-responsive" style="max-height: 520px;">
+              <table class="table table-hover table-sm" id="tblNhatKy">
+                <thead class="table-light sticky-top"><tr><th>STT</th><th>Ngày</th><th>Lớp</th><th>Họ và tên</th><th>Ngày sinh</th><th>Lỗi vi phạm</th><th>Trừ</th><th>Ghi chú</th><th class="no-print"></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2 no-print">
+              <span class="hint" id="nkPageInfo"></span>
+              <div class="btn-group btn-group-sm">
+                <button class="btn btn-outline-secondary" onclick="nkGo(-1)"><i class="bi bi-chevron-left"></i> Trước</button>
+                <button class="btn btn-outline-secondary" onclick="nkGo(1)">Sau <i class="bi bi-chevron-right"></i></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: BẢNG THI ĐUA (Bang_ThiDua) -->
+    <div id="tabBTD" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblBangThiDua', 'Bảng thi đua')"><i class="bi bi-printer me-1"></i>In: Bảng thi đua</button> </div>
+      <div class="card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold text-primary mb-0">BẢNG THEO DÕI THI ĐUA (Số tuần tính: <span id="btdWeekCount" class="badge bg-primary">0</span>)</h6>
+          <div class="d-flex flex-wrap align-items-center gap-2 tab-filter">
+            <span class="small fw-bold">Từ:</span><input type="date" id="btdFrom" class="form-control form-control-sm" style="width:150px" onchange="renderBangThiDua()">
+            <span class="small fw-bold">Đến:</span><input type="date" id="btdTo" class="form-control form-control-sm" style="width:150px" onchange="renderBangThiDua()">
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="btdSort" onchange="renderBangThiDua()"><label class="form-check-label small" for="btdSort">Xếp theo hạng</label></div>
+            <button class="btn btn-sm btn-outline-success" onclick="exportTable('tblBangThiDua','Bang_ThiDua')"><i class="bi bi-file-earmark-excel"></i> Xuất bảng</button>
+          </div>
+        </div>
+        <div class="hint mb-2">Đặt khoảng ngày bằng đúng 1 tuần → bảng chi tiết lỗi của tuần đó; đặt nhiều tuần → Tổng điểm = trung bình điểm các tuần (tuần tính theo ngày thứ Hai nằm trong khoảng).</div>
+        <div class="table-responsive" style="max-height: 580px;">
+          <table class="table table-bordered table-hover table-sm" id="tblBangThiDua"><thead class="th-blue sticky-top"></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: THI ĐUA TUẦN / THÁNG CHIA 2 KHỐI (BangThiDua_TuanThang) -->
+    <div id="tabTT" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblTuanThang', 'Thi đua tuần/tháng')"><i class="bi bi-printer me-1"></i>In: Thi đua tuần/tháng</button> </div>
+      <div class="card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold text-primary mb-0">BẢNG THI ĐUA THEO TUẦN / THÁNG — CHIA 2 NHÓM LỚP</h6>
+          <div class="d-flex align-items-center gap-2 tab-filter">
+            <span class="small fw-bold">Chọn kỳ:</span>
+            <select id="ttKy" class="form-select form-select-sm" style="width:170px" onchange="renderTuanThang()"></select>
+            <button class="btn btn-sm btn-outline-success" onclick="exportTable('tblTuanThang','TuanThang')"><i class="bi bi-file-earmark-excel"></i> Xuất bảng</button>
+          </div>
+        </div>
+        <div class="fw-bold mb-2" id="ttTitle"></div>
+        <div class="table-responsive" style="max-height: 600px;">
+          <table class="table table-bordered table-sm" style="max-width:520px" id="tblTuanThang">
+            <thead class="th-blue sticky-top"><tr><th>Lớp</th><th>Điểm</th><th>Xếp hạng (trong nhóm)</th></tr></thead><tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: SỔ ĐẦU BÀI THEO TUẦN (DiemSoDauBai_Tuan) & ĐIỂM TUẦN (DiemTuan) -->
+    <div id="tabSDB" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblSoDauBai', 'Sổ đầu bài')"><i class="bi bi-printer me-1"></i>In: Sổ đầu bài</button> <button class="btn btn-sm btn-outline-dark" onclick="printTable('tblSDBMatrix', 'Ma trận sổ đầu bài')"><i class="bi bi-printer me-1"></i>In: Ma trận sổ đầu bài</button> <button class="btn btn-sm btn-outline-dark" onclick="printTable('tblDiemTuan', 'Điểm tuần')"><i class="bi bi-printer me-1"></i>In: Điểm tuần</button> </div>
+      <div class="card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div class="btn-group btn-group-sm tab-filter" role="group">
+            <button class="btn btn-primary" id="sdbBtn1" onclick="sdbView(1)">Nhập theo tuần</button>
+            <button class="btn btn-outline-primary" id="sdbBtn2" onclick="sdbView(2)">Bảng 38 tuần</button>
+            <button class="btn btn-outline-primary" id="sdbBtn3" onclick="sdbView(3)">Điểm từng tuần (tự tính)</button>
+          </div>
+          <div class="d-flex align-items-center gap-2 tab-filter">
+            <span class="small fw-bold">Thứ Hai Tuần 1:</span>
+            <input type="date" id="cfgTuan1" class="form-control form-control-sm admin-only" style="width:150px" onchange="saveTuan1()">
+          </div>
+        </div>
+        <div id="sdbV1">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <select id="sdbTuanSelect" class="form-select form-select-sm" style="width:260px" onchange="renderSoDauBai()"></select>
+            <button class="btn btn-sm btn-success fw-bold enter-only" onclick="saveSoDauBaiTuan()"><i class="bi bi-save me-1"></i>Lưu điểm tuần</button>
+            <span class="hint">Ô để trống = tuần chưa nhập (không tính vào trung bình).</span>
+          </div>
+          <div class="table-responsive" style="max-height: 520px;">
+            <table class="table table-bordered table-sm" id="tblSoDauBai" style="max-width: 750px;">
+              <thead class="table-light sticky-top"><tr><th>STT</th><th>Lớp</th><th style="width:140px">Điểm tuần chọn</th><th>Điểm tuần (sau trừ)</th><th>TB SĐB các tuần</th><th>Tiến độ</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="sdbV2" class="d-none">
+          <div class="hint mb-2">Ô vàng = điểm sổ đầu bài từng lớp theo từng tuần. Sửa trực tiếp, tự lưu khi rời ô. Xóa trống = chưa nhập.</div>
+          <div class="table-responsive" style="max-height: 560px;"><table class="table table-bordered table-sm" id="tblSDBMatrix"><thead class="table-light sticky-top"></thead><tbody></tbody></table></div>
+        </div>
+        <div id="sdbV3" class="d-none">
+          <div class="hint mb-2">Điểm tuần = Điểm sổ đầu bài − Điểm trừ trong tuần. <span class="cell-over px-1">Ô vàng</span> là điểm tuần được gõ đè (chỉ ADMIN bấm vào ô để đặt/xóa). Tuần chưa nhập SĐB để trống.</div>
+          <div class="table-responsive" style="max-height: 560px;"><table class="table table-bordered table-sm" id="tblDiemTuan"><thead class="table-light sticky-top"></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: TỔNG HỢP THÁNG / HỌC KỲ / NĂM (TongHop_ThiDua) -->
+    <div id="tabTH" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblTongHopHK', 'Tổng hợp học kỳ')"><i class="bi bi-printer me-1"></i>In: Tổng hợp học kỳ</button> </div>
+      <div class="card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold text-primary mb-0">TỔNG HỢP THI ĐUA THEO THÁNG – HỌC KỲ – NĂM HỌC</h6>
+          <div class="d-flex flex-wrap align-items-center gap-2 tab-filter">
+            <span class="small fw-bold">Năm học bắt đầu:</span>
+            <input type="number" id="cfgNamHoc" class="form-control form-control-sm admin-only" style="width:90px" onchange="saveNamHoc()">
+            <select id="thView" class="form-select form-select-sm" style="width:230px" onchange="renderTongHopThangHK()">
+              <option value="diem">Hiển thị: Điểm</option>
+              <option value="hang">Hiển thị: Hạng toàn trường</option>
+              <option value="nhom">Hiển thị: Hạng theo nhóm lớp</option>
+            </select>
+            <button class="btn btn-sm btn-outline-success" onclick="exportTable('tblTongHopHK','TongHop_ThiDua')"><i class="bi bi-file-earmark-excel"></i> Xuất bảng</button>
+          </div>
+        </div>
+        <div class="hint mb-2">Điểm tuần = đầu bài − điểm trừ. Điểm tháng = TB các tuần (theo ngày thứ Hai). HK I = TB T9–T1, HK II = TB T2–T5, Cả năm = TB (HK I, HK II). Nhóm lớp: ADMIN đổi trực tiếp trong bảng.</div>
+        <div class="table-responsive" style="max-height: 580px;">
+          <table class="table table-bordered table-hover table-sm" id="tblTongHopHK"><thead class="th-blue sticky-top"></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 6: THI ĐUA GIÁO VIÊN CHỦ NHIỆM (TINH_DIEM_THI_DUA_GIAO_VIEN) -->
+    <div id="tabGV" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblThiDuaGV', 'Thi đua GVCN')"><i class="bi bi-printer me-1"></i>In: Thi đua GVCN</button> <button class="btn btn-sm btn-outline-dark" onclick="printTable('tblGVKhoi', 'GVCN theo khối')"><i class="bi bi-printer me-1"></i>In: GVCN theo khối</button> </div>
+      <div class="card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold text-primary mb-0">TỔNG HỢP THI ĐUA GIÁO VIÊN CHỦ NHIỆM — <span id="gvTitle"></span></h6>
+          <div class="d-flex flex-wrap align-items-center gap-2 tab-filter">
+            <span class="small fw-bold">Từ:</span><input type="date" id="gvFrom" class="form-control form-control-sm" style="width:150px" onchange="saveGVDates()">
+            <span class="small fw-bold">Đến:</span><input type="date" id="gvTo" class="form-control form-control-sm" style="width:150px" onchange="saveGVDates()">
+            <button class="btn btn-sm btn-outline-secondary admin-only" onclick="toggleGVCfg()"><i class="bi bi-sliders"></i> Ngưỡng điểm</button>
+            <button class="btn btn-sm btn-outline-success" onclick="exportTable('tblThiDuaGV','ThiDua_GVCN')"><i class="bi bi-file-earmark-excel"></i> Xuất bảng</button>
+          </div>
+        </div>
+        <div id="gvCfgBox" class="border rounded p-2 mb-2 d-none"></div>
+        <div class="hint mb-2">Sửa 2 ô ngày để đổi đợt thi đua. TC12→TC17 tự tính từ nhật ký vi phạm của lớp chủ nhiệm (nền xanh). TC1→TC11, TC18→TC20 và Điểm thưởng do các bộ phận chấm, mặc định 5đ (ADMIN sửa trực tiếp). Xếp loại: ≥90 = A; 70–&lt;90 = B; 50–&lt;70 = C; &lt;50 = Không xét.</div>
+        <div class="table-responsive" style="max-height: 560px;">
+          <table class="table table-bordered table-hover table-sm" id="tblThiDuaGV"><thead class="th-blue sticky-top"></thead><tbody></tbody></table>
+        </div>
+        <h6 class="fw-bold mt-3 mb-1">Điểm trung bình theo khối</h6>
+        <table class="table table-sm table-bordered" style="max-width:420px" id="tblGVKhoi"><thead class="table-light"><tr><th>Khối</th><th>Số GVCN</th><th>Điểm TB</th></tr></thead><tbody></tbody></table>
+        <div class="hint mt-2" id="gvNotes"></div>
+      </div>
+    </div>
+
+    <!-- TAB 7: TỔNG HỢP THEO LỚP (TongHop_TheoLop) -->
+    <div id="tabTL" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblTL', 'Tổng hợp theo lớp')"><i class="bi bi-printer me-1"></i>In: Tổng hợp theo lớp</button> <button class="btn btn-sm btn-outline-dark" onclick="printTable('tblTLStat', 'Thống kê theo lớp')"><i class="bi bi-printer me-1"></i>In: Thống kê theo lớp</button> </div>
+      <div class="card p-3 mb-3 tab-filter">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3"><label class="small fw-bold">Từ ngày</label><input type="date" id="tlFrom" class="form-control form-control-sm" onchange="renderTheoLop()"></div>
+          <div class="col-md-3"><label class="small fw-bold">Đến ngày</label><input type="date" id="tlTo" class="form-control form-control-sm" onchange="renderTheoLop()"></div>
+          <div class="col-md-4"><label class="small fw-bold">Lỗi</label><select id="tlLoi" class="form-select form-select-sm" onchange="renderTheoLop()"></select></div>
+          <div class="col-md-2"><button class="btn btn-sm btn-outline-success w-100" onclick="exportTables(['tblTL','tblTLStat'],['TongHop_TheoLop','TongHop_TheoLop_ThongKe'])"><i class="bi bi-file-earmark-excel"></i> Xuất</button></div>
+        </div>
+      </div>
+      <div class="row g-3">
+        <div class="col-lg-5"><div class="card p-3"><h6 class="fw-bold text-primary">TỔNG HỢP ĐIỂM TRỪ THEO LỚP</h6>
+          <div class="table-responsive" style="max-height:540px;"><table class="table table-sm table-striped" id="tblTL"><thead class="table-light sticky-top"><tr><th>Lớp</th><th>Tổng điểm trừ</th><th>Số lượt vi phạm</th></tr></thead><tbody></tbody></table></div></div></div>
+        <div class="col-lg-7"><div class="card p-3"><h6 class="fw-bold text-danger">THỐNG KÊ THEO TỪNG LỖI (toàn trường, trong khoảng ngày đã chọn)</h6>
+          <div class="table-responsive"><table class="table table-sm table-bordered stat-table" id="tblTLStat"><thead class="table-light"><tr><th>Lỗi vi phạm</th><th>Số lượt</th><th>Số HS vi phạm</th><th>Tổng điểm trừ</th></tr></thead><tbody></tbody></table></div>
+          <div class="hint">Dòng tổng: số học sinh là số người khác nhau (1 học sinh vi phạm nhiều lỗi chỉ tính 1 người) nên có thể nhỏ hơn tổng các dòng trên.</div></div></div>
+      </div>
+    </div>
+
+    <!-- TAB 8: TỔNG HỢP THEO HỌC SINH (TongHop_TheoHS) -->
+    <div id="tabTHS" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblTHS', 'Tổng hợp theo học sinh')"><i class="bi bi-printer me-1"></i>In: Tổng hợp theo học sinh</button> <button class="btn btn-sm btn-outline-dark" onclick="printTable('tblTHSStat', 'Thống kê theo học sinh')"><i class="bi bi-printer me-1"></i>In: Thống kê theo học sinh</button> </div>
+      <div class="card p-3 mb-3 tab-filter">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-2"><label class="small fw-bold">Lớp cần xem</label><select id="thsLop" class="form-select form-select-sm" onchange="renderTheoHS()"></select></div>
+          <div class="col-md-2"><label class="small fw-bold">Từ ngày</label><input type="date" id="thsFrom" class="form-control form-control-sm" onchange="renderTheoHS()"></div>
+          <div class="col-md-2"><label class="small fw-bold">Đến ngày</label><input type="date" id="thsTo" class="form-control form-control-sm" onchange="renderTheoHS()"></div>
+          <div class="col-md-4"><label class="small fw-bold">Lỗi cần xem</label><select id="thsLoi" class="form-select form-select-sm" onchange="renderTheoHS()"></select></div>
+          <div class="col-md-2"><button class="btn btn-sm btn-outline-success w-100" onclick="exportTables(['tblTHS','tblTHSStat'],['TongHop_TheoHS','TongHop_TheoHS_ThongKe'])"><i class="bi bi-file-earmark-excel"></i> Xuất</button></div>
+        </div>
+      </div>
+      <div class="row g-3">
+        <div class="col-lg-7"><div class="card p-3"><h6 class="fw-bold text-primary">TỔNG HỢP VI PHẠM THEO HỌC SINH (<span id="thsCount">0</span> học sinh)</h6>
+          <div class="table-responsive" style="max-height:540px;"><table class="table table-sm table-striped" id="tblTHS"><thead class="table-light sticky-top"><tr><th>Lớp</th><th>Họ và tên</th><th>Ngày sinh</th><th>Tổng điểm trừ</th><th>Số lượt vi phạm</th></tr></thead><tbody></tbody></table></div></div></div>
+        <div class="col-lg-5"><div class="card p-3"><h6 class="fw-bold text-danger" id="thsStatTitle">THỐNG KÊ THEO TỪNG LỖI</h6>
+          <div class="table-responsive"><table class="table table-sm table-bordered stat-table" id="tblTHSStat"><thead class="table-light"><tr><th>Lỗi vi phạm</th><th>Số lượt</th><th>Số HS</th><th>Điểm trừ</th></tr></thead><tbody></tbody></table></div></div></div>
+      </div>
+    </div>
+
+    <!-- TAB 9: XẾP HẠNG HỌC SINH & LỚP VI PHẠM (XepHang_HS_TheoLoi / XepHang_Lop_TheoLoi) -->
+    <div id="tabXH" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblXH_HS', 'Xếp hạng học sinh')"><i class="bi bi-printer me-1"></i>In: Xếp hạng học sinh</button> <button class="btn btn-sm btn-outline-dark" onclick="printTable('tblXH_Lop', 'Xếp hạng lớp')"><i class="bi bi-printer me-1"></i>In: Xếp hạng lớp</button> </div>
+      <div class="row g-3">
+        <div class="col-lg-6">
+          <div class="card p-3">
+            <h6 class="fw-bold text-danger">XẾP HẠNG HỌC SINH VI PHẠM THEO LỖI</h6>
+            <div class="row g-2 mb-2 tab-filter">
+              <div class="col-6"><label class="small fw-bold">Lỗi</label><select id="xhsLoi" class="form-select form-select-sm" onchange="renderXepHangHS()"></select></div>
+              <div class="col-6"><label class="small fw-bold">Lớp</label><select id="xhsLop" class="form-select form-select-sm" onchange="renderXepHangHS()"></select></div>
+              <div class="col-6"><label class="small fw-bold">Từ ngày</label><input type="date" id="xhsFrom" class="form-control form-control-sm" onchange="renderXepHangHS()"></div>
+              <div class="col-6"><label class="small fw-bold">Đến ngày</label><input type="date" id="xhsTo" class="form-control form-control-sm" onchange="renderXepHangHS()"></div>
+            </div>
+            <div class="small fw-bold text-primary" id="xhsSummary"></div>
+            <div class="small text-danger" id="xhsWarn"></div>
+            <div class="hint mb-1">Xếp theo số lượt (nhiều → ít); bằng lượt thì theo tổng điểm trừ. Tối đa 500 học sinh.</div>
+            <div class="table-responsive" style="max-height: 480px;">
+              <table class="table table-sm table-striped" id="tblXH_HS">
+                <thead class="table-light sticky-top"><tr><th>Hạng</th><th>Lớp</th><th>Họ và tên</th><th>Ngày sinh</th><th>Số lượt</th><th>Điểm trừ</th><th>Ghi chú</th></tr></thead><tbody></tbody>
+              </table>
+            </div>
+            <button class="btn btn-sm btn-outline-success mt-2 tab-filter" onclick="exportTable('tblXH_HS','XepHang_HS')"><i class="bi bi-file-earmark-excel"></i> Xuất bảng</button>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="card p-3">
+            <h6 class="fw-bold text-primary">XẾP HẠNG LỚP VI PHẠM THEO LỖI</h6>
+            <div class="row g-2 mb-2 tab-filter">
+              <div class="col-6"><label class="small fw-bold">Lỗi</label><select id="xhlLoi" class="form-select form-select-sm" onchange="renderXepHangLop()"></select></div>
+              <div class="col-6"><label class="small fw-bold">Khối</label><select id="xhlKhoi" class="form-select form-select-sm" onchange="renderXepHangLop()"></select></div>
+              <div class="col-6"><label class="small fw-bold">Từ ngày</label><input type="date" id="xhlFrom" class="form-control form-control-sm" onchange="renderXepHangLop()"></div>
+              <div class="col-6"><label class="small fw-bold">Đến ngày</label><input type="date" id="xhlTo" class="form-control form-control-sm" onchange="renderXepHangLop()"></div>
+            </div>
+            <div class="small fw-bold text-primary" id="xhlSummary"></div>
+            <div class="hint mb-1">Cột "Lượt / 100 HS" để so sánh công bằng giữa các lớp khác sĩ số.</div>
+            <div class="table-responsive" style="max-height: 480px;">
+              <table class="table table-sm table-striped" id="tblXH_Lop">
+                <thead class="table-light sticky-top"><tr><th>Hạng</th><th>Lớp</th><th>Sĩ số</th><th>Số lượt</th><th>Điểm trừ</th><th>Lượt/100 HS</th></tr></thead><tbody></tbody>
+              </table>
+            </div>
+            <button class="btn btn-sm btn-outline-success mt-2 tab-filter" onclick="exportTable('tblXH_Lop','XepHang_Lop')"><i class="bi bi-file-earmark-excel"></i> Xuất bảng</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 10: DANH MỤC HỌC SINH (DS_HocSinh) & DANH MỤC LỖI (DM_Loi) -->
+    <div id="tabDM" class="tab-pane-custom d-none">
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblDSHS', 'Danh sách học sinh')"><i class="bi bi-printer me-1"></i>In: Danh sách học sinh</button> <button class="btn btn-sm btn-outline-dark" onclick="printTable('tblDMLoi', 'Danh mục lỗi')"><i class="bi bi-printer me-1"></i>In: Danh mục lỗi</button> </div>
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="card p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <h6 class="fw-bold text-primary mb-0">DANH SÁCH HỌC SINH (<span id="dmHSCount">0</span>)</h6>
+              <div class="d-flex gap-2 tab-filter">
+                <button class="btn btn-sm btn-outline-secondary" onclick="openDeletedHS()"><i class="bi bi-clock-history me-1"></i>Học sinh đã xóa</button>
+                <select id="dmLopFilter" class="form-select form-select-sm" style="width:110px" onchange="dmPage=0;renderDanhMuc()"></select>
+                <input type="text" id="dmSearch" class="form-control form-control-sm" style="width:170px" placeholder="Tìm tên / SĐT..." oninput="dmPage=0;renderDanhMuc()">
+              </div>
+            </div>
+            <div class="border rounded p-2 mb-2 admin-only no-print" id="dmAddHS">
+              <div class="row g-1 align-items-end">
+                <div class="col-2"><label class="small fw-bold">Lớp</label><select id="newHSLop" class="form-select form-select-sm"></select></div>
+                <div class="col-4"><label class="small fw-bold">Họ và tên</label><input id="newHSName" class="form-control form-control-sm"></div>
+                <div class="col-2"><label class="small fw-bold">Ngày sinh</label><input id="newHSDob" class="form-control form-control-sm" placeholder="dd/mm/yyyy"></div>
+                <div class="col-2"><label class="small fw-bold">Giới tính</label><select id="newHSGender" class="form-select form-select-sm"><option>Nam</option><option>Nữ</option></select></div>
+                <div class="col-2"><button class="btn btn-sm btn-primary w-100" onclick="addHS()"><i class="bi bi-plus-lg"></i> Thêm</button></div>
+              </div>
+              <div class="row g-1 mt-1">
+                <div class="col-4"><input id="newHSPhone" class="form-control form-control-sm" placeholder="SĐT liên hệ (tùy chọn)"></div>
+                <div class="col-8 d-flex gap-1">
+                  <input id="newLopName" class="form-control form-control-sm" placeholder="Mã lớp mới, vd 10A10">
+                  <select id="newLopGroup" class="form-select form-select-sm" style="width:170px"><option>Thường</option><option>Đồng chất lượng</option></select>
+                  <button class="btn btn-sm btn-outline-primary text-nowrap" onclick="addLop()">+ Thêm lớp</button>
+                </div>
+              </div>
+            </div>
+            <div class="table-responsive" style="max-height: 440px;">
+              <table class="table table-sm table-striped" id="tblDSHS">
+                <thead class="th-blue sticky-top"><tr><th>STT</th><th>Lớp</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>SĐT</th><th class="admin-only no-print"></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2 no-print">
+              <span class="hint" id="dmPageInfo"></span>
+              <div class="btn-group btn-group-sm"><button class="btn btn-outline-secondary" onclick="dmGo(-1)">Trước</button><button class="btn btn-outline-secondary" onclick="dmGo(1)">Sau</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card p-3">
+            <h6 class="fw-bold text-danger">DANH MỤC LỖI VI PHẠM & QUY ĐỊNH ĐIỂM TRỪ</h6>
+            <div class="hint mb-2">ADMIN có thể sửa tên / điểm trừ / ghi chú, thêm hoặc xóa lỗi. Các bảng khác tự cập nhật. Thứ tự lỗi (dòng 1–14) được dùng để tính thi đua GVCN, nên hạn chế đổi vị trí.</div>
+            <table class="table table-sm table-bordered" id="tblDMLoi">
+              <thead class="table-light"><tr><th>Tên lỗi vi phạm</th><th style="width:80px">Điểm trừ</th><th>Ghi chú</th><th class="admin-only no-print"></th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <button class="btn btn-sm btn-outline-primary admin-only no-print" onclick="addLoi()"><i class="bi bi-plus-lg"></i> Thêm lỗi mới</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 11: ĐỒNG BỘ GITHUB / SAO LƯU -->
+    <div id="tabCloud" class="tab-pane-custom d-none">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="card p-3">
+            <h6 class="fw-bold text-dark"><i class="bi bi-github me-2"></i>ĐỒNG BỘ DỮ LIỆU VỚI GITHUB REPOSITORY</h6>
+            <p class="small text-muted">Lưu / tải bản sao lưu dữ liệu JSON (<code>backup_so_thi_dua.json</code>) trên kho GitHub để nhiều máy cùng dùng một dữ liệu.</p>
+            <div class="mb-2"><label class="form-label small fw-bold">Repository (username/repo)</label>
+              <input type="text" id="ghRepo" class="form-control form-control-sm" placeholder="ví dụ: lethanhnin/so-thi-dua-mdc"></div>
+            <div class="mb-3"><label class="form-label small fw-bold">GitHub Personal Access Token (Classic - quyền repo)</label>
+              <input type="password" id="ghToken" class="form-control form-control-sm" placeholder="ghp_xxxxxxxxxxxx"></div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-dark btn-sm fw-bold" onclick="syncToGitHubRepo()"><i class="bi bi-cloud-upload me-1"></i>Đẩy dữ liệu lên</button>
+              <button class="btn btn-outline-dark btn-sm fw-bold" onclick="pullFromGitHubRepo()"><i class="bi bi-cloud-download me-1"></i>Tải dữ liệu về</button>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="card p-3 mb-3">
+            <h6 class="fw-bold text-primary"><i class="bi bi-hdd me-2"></i>SAO LƯU / KHÔI PHỤC TRÊN MÁY</h6>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-sm btn-primary" onclick="downloadBackupJSON()"><i class="bi bi-download me-1"></i>Tải bản sao lưu (.json)</button>
+              <label class="btn btn-sm btn-outline-primary mb-0 admin-only" style="cursor:pointer"><i class="bi bi-upload me-1"></i>Khôi phục từ .json<input type="file" accept=".json" class="d-none" onchange="restoreBackupJSON(event)"></label>
+              <button class="btn btn-sm btn-outline-danger admin-only" onclick="resetToExcelData()"><i class="bi bi-arrow-counterclockwise me-1"></i>Đặt lại về dữ liệu gốc</button>
+            </div>
+            <div class="hint mt-2">Dữ liệu được ghi trực tiếp lên Supabase (đám mây). Nên tải bản sao lưu .json định kỳ, hoặc đẩy lên GitHub như một bản dự phòng.</div>
+          </div>
+          <div class="card p-3">
+            <h6 class="fw-bold text-success"><i class="bi bi-google me-2"></i>BẬT ĐĂNG NHẬP GMAIL THẬT</h6>
+            <ol class="small text-muted mb-0">
+              <li>Vào Supabase → Table Editor → <code>allowed_users</code>, thêm Gmail của Ban thi đua / GVCN kèm vai trò (ADMIN / NHAP_LIEU / XEM_BAO_CAO).</li>
+              <li>Muốn dùng nút "Sign in with Google": tạo OAuth Client ID miễn phí tại <i>console.cloud.google.com</i> và dán vào <code>googleClientId</code>.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 12: HƯỚNG DẪN (HuongDan) -->
+    <div id="tabHD" class="tab-pane-custom d-none">
+      <div class="card p-3 small" id="hdBody"></div>
+    </div>
+  </div>
+</div>
+
+  <!-- MODAL: XÓA LƯỢT VI PHẠM CÓ LÝ DO -->
+  <div class="modal fade" id="modalXoaNK" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header bg-danger text-white">
+          <h6 class="modal-title fw-bold">XÓA LƯỢT VI PHẠM</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="xoaNKInfo" class="small mb-3"></div>
+          <label class="form-label small fw-bold">Lý do xóa <span class="text-danger">*</span></label>
+          <textarea id="xoaNKLyDo" class="form-control" rows="3" placeholder="Ví dụ: ghi nhầm học sinh, ghi nhầm lỗi, trùng dòng..."></textarea>
+          <div id="xoaNKErr" class="text-danger small mt-1 d-none"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btnXacNhanXoaNK" onclick="confirmDeleteNK()">Xác nhận xóa</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LỊCH SỬ SỬA LƯỢT VI PHẠM -->
+  <div class="modal fade" id="modalNKDaSua" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header th-blue">
+          <h6 class="modal-title fw-bold">LỊCH SỬ SỬA LƯỢT VI PHẠM</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="table-responsive">
+            <table class="table table-sm table-striped">
+              <thead class="th-blue"><tr><th>Thời gian sửa</th><th>Người sửa</th><th>Lớp</th><th>Họ và tên</th><th>Nội dung đã đổi (trước → sau)</th></tr></thead>
+              <tbody id="tblNKDaSuaBody"></tbody>
+            </table>
+          </div>
+          <div id="nkDaSuaStatus" class="small text-muted"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LƯỢT VI PHẠM ĐÃ XÓA -->
+  <div class="modal fade" id="modalNKDaXoa" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header th-blue">
+          <h6 class="modal-title fw-bold">LƯỢT VI PHẠM ĐÃ XÓA</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="table-responsive">
+            <table class="table table-sm table-striped">
+              <thead class="th-blue"><tr><th>Thời gian xóa</th><th>Người xóa</th><th>Ngày VP</th><th>Lớp</th><th>Họ và tên</th><th>Lỗi</th><th>Điểm trừ</th><th>Lý do xóa</th></tr></thead>
+              <tbody id="tblNKDaXoaBody"></tbody>
+            </table>
+          </div>
+          <div id="nkDaXoaStatus" class="small text-muted"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+    <!-- MODAL: XÓA HỌC SINH CÓ LÝ DO -->
+  <div class="modal fade" id="modalXoaHS" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header bg-danger text-white">
+          <h6 class="modal-title fw-bold">XÓA HỌC SINH</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="xoaHSInfo" class="small mb-3"></div>
+          <label class="form-label small fw-bold">Lý do xóa <span class="text-danger">*</span></label>
+          <textarea id="xoaHSLyDo" class="form-control" rows="3" placeholder="Ví dụ: chuyển trường, nhập nhầm, trùng học sinh..."></textarea>
+          <div id="xoaHSErr" class="text-danger small mt-1 d-none"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btnXacNhanXoaHS" onclick="confirmDeleteHS()">Xác nhận xóa</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HỌC SINH ĐÃ XÓA -->
+  <div class="modal fade" id="modalHSDaXoa" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header th-blue">
+          <h6 class="modal-title fw-bold">HỌC SINH ĐÃ XÓA</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="table-responsive">
+            <table class="table table-sm table-striped">
+              <thead class="th-blue"><tr><th>Thời gian xóa</th><th>Người xóa</th><th>Lớp</th><th>Họ và tên</th><th>Ngày sinh</th><th>Số lượt VP</th><th>Lý do xóa</th></tr></thead>
+              <tbody id="tblHSDaXoaBody"></tbody>
+            </table>
+          </div>
+          <div id="hsDaXoaStatus" class="small text-muted"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
