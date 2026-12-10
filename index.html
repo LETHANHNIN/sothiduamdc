@@ -138,7 +138,7 @@
 
     <!-- TAB 1: NHẬT KÝ VI PHẠM (NhatKy_ViPham) -->
     <div id="tabNK" class="tab-pane-custom">
-      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblNhatKy', 'Nhật ký vi phạm')"><i class="bi bi-printer me-1"></i>In: Nhật ký vi phạm</button> </div>
+      <div class="d-flex flex-wrap gap-2 mb-2 no-print"><button class="btn btn-sm btn-outline-primary enter-only" id="btnToggleNK" onclick="toggleNKForm()"><i class="bi bi-eye-slash me-1" id="icoToggleNK"></i><span id="txtToggleNK">Ẩn ghi nhận vi phạm</span></button><button class="btn btn-sm btn-outline-dark" onclick="printTable('tblNhatKy', 'Nhật ký vi phạm')"><i class="bi bi-printer me-1"></i>In: Nhật ký vi phạm</button> </div>
       <div id="nkWarn" class="alert alert-warning small py-2 d-none"></div>
       <div class="row g-3">
         <div class="col-lg-4" id="cardNhapViPham">
@@ -341,7 +341,7 @@
           </div>
         </div>
         <div id="gvCfgBox" class="border rounded p-2 mb-2 d-none"></div>
-        <div class="hint mb-2">Sửa 2 ô ngày để đổi đợt thi đua. TC12→TC17 tự tính từ nhật ký vi phạm của lớp chủ nhiệm (nền xanh). TC1→TC11, TC18→TC20 và Điểm thưởng do các bộ phận chấm, mặc định 5đ (ADMIN sửa trực tiếp). Xếp loại: ≥90 = A; 70–&lt;90 = B; 50–&lt;70 = C; &lt;50 = Không xét.</div>
+        <div class="hint mb-2">Sửa 2 ô ngày để đổi đợt thi đua. TC12→TC17 tự tính từ nhật ký vi phạm của lớp chủ nhiệm (nền xanh). TC1→TC11, TC18→TC20 và Điểm thưởng do các bộ phận chấm, mặc định 5đ (ADMIN và NHAP_LIEU sửa trực tiếp; riêng cột Lớp chỉ ADMIN sửa). Xếp loại: ≥90 = A; 70–&lt;90 = B; 50–&lt;70 = C; &lt;50 = Không xét.</div>
         <div class="table-responsive" style="max-height: 560px;">
           <table class="table table-bordered table-hover table-sm" id="tblThiDuaGV"><thead class="th-blue sticky-top"></thead><tbody></tbody></table>
         </div>

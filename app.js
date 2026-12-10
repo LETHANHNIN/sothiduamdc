@@ -316,6 +316,7 @@ function enterApp() {
   document.querySelectorAll('.admin-only').forEach(el => { if (!isAdmin()) el.classList.add('d-none'); });
   document.querySelectorAll('.enter-only').forEach(el => { if (!canEnter()) el.classList.add('d-none'); });
   if (!canEnter()) { $('cardNhapViPham').classList.add('d-none'); $('colBangNhatKy').className = 'col-12'; }
+  applyNKFormVisibility();
 
   // Ngày mặc định (lấy theo file Excel gốc)
   $('inpNgay').value = new Date().toISOString().split('T')[0];
@@ -405,6 +406,21 @@ function submitViPham(e) {
   $('inpGhiChu').value = '';
   renderAll();
 }
+// Ẩn/hiện khung "Ghi nhận vi phạm" để bảng nhật ký rộng hơn (hữu ích trên màn hình nhỏ). Nhớ lựa chọn của người dùng.
+let nkFormHidden = false;
+try { nkFormHidden = localStorage.getItem('nkFormHidden') === '1'; } catch (e) {}
+function applyNKFormVisibility() {
+  if (!canEnter()) return;   // người chỉ xem: khung nhập đã bị ẩn sẵn
+  $('cardNhapViPham').classList.toggle('d-none', nkFormHidden);
+  $('colBangNhatKy').className = nkFormHidden ? 'col-12' : 'col-lg-8';
+  $('icoToggleNK').className = (nkFormHidden ? 'bi bi-eye' : 'bi bi-eye-slash') + ' me-1';
+  $('txtToggleNK').textContent = nkFormHidden ? 'Hiện ghi nhận vi phạm' : 'Ẩn ghi nhận vi phạm';
+}
+function toggleNKForm(show) {
+  nkFormHidden = (typeof show === 'boolean') ? !show : !nkFormHidden;
+  try { localStorage.setItem('nkFormHidden', nkFormHidden ? '1' : '0'); } catch (e) {}
+  applyNKFormVisibility();
+}
 function editNK(id) {
   const r = DB.nhatKy.find(x => x.id === id); if (!r) return;
   if (!canModifyNK(r)) return alert('Bạn chỉ được sửa dòng do NHAP_LIEU nhập trong vòng 48 giờ (không sửa được dòng do ADMIN nhập).');
@@ -417,6 +433,7 @@ function editNK(id) {
   $('inpDiemTru').value = r.diemTru; $('inpGhiChu').value = r.ghiChu;
   $('nkFormTitle').innerText = 'SỬA DÒNG NHẬT KÝ'; $('nkSubmitText').innerText = 'CẬP NHẬT';
   $('nkCancelEdit').classList.remove('d-none');
+  if (nkFormHidden) toggleNKForm(true);   // đang ẩn thì tự hiện lại để sửa
   $('cardNhapViPham').scrollIntoView({ behavior: 'smooth' });
 }
 function cancelEditNK(silent) {
@@ -763,11 +780,11 @@ function renderThiDuaGVCN() {
     let tds = '';
     for (let t = 1; t <= 20; t++) {
       if (AUTO.includes(t)) tds += `<td class="text-center cell-auto fw-bold ${r.tc[t] < 5 ? 'text-danger' : ''}">${r.tc[t]}</td>`;
-      else tds += isAdmin() ? `<td class="p-0"><input type="number" class="cell-input form-control form-control-sm border-0 text-primary" value="${r.tc[t]}" onchange="setGVTC(${i},${t},this.value)"></td>` : `<td class="text-center text-primary">${r.tc[t]}</td>`;
+      else tds += canEnter() ? `<td class="p-0"><input type="number" class="cell-input form-control form-control-sm border-0 text-primary" value="${r.tc[t]}" onchange="setGVTC(${i},${t},this.value)"></td>` : `<td class="text-center text-primary">${r.tc[t]}</td>`;
     }
-    const name = isAdmin() ? `<input class="form-control form-control-sm ten-nguoi" style="width:180px" value="${esc(r.hoTen)}" onchange="setGVName(${i},this.value)">` : `<b class="ten-nguoi">${esc(r.hoTen)}</b>`;
+    const name = canEnter() ? `<input class="form-control form-control-sm ten-nguoi" style="width:180px" value="${esc(r.hoTen)}" onchange="setGVName(${i},this.value)">` : `<b class="ten-nguoi">${esc(r.hoTen)}</b>`;
     const lop = isAdmin() ? `<select class="form-select form-select-sm py-0" style="width:80px" onchange="setGVLop(${i},this.value)">${lops.map(l => `<option ${l === r.lop ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<b>${esc(r.lop)}</b>`;
-    const thuong = isAdmin() ? `<input type="number" class="cell-input form-control form-control-sm" value="${r.thuong}" onchange="setGVThuong(${i},this.value)">` : r.thuong;
+    const thuong = canEnter() ? `<input type="number" class="cell-input form-control form-control-sm" value="${r.thuong}" onchange="setGVThuong(${i},this.value)">` : r.thuong;
     const cls = r.xepLoai === 'A' ? 'bg-success' : r.xepLoai === 'B' ? 'bg-primary' : r.xepLoai === 'C' ? 'bg-warning text-dark' : 'bg-danger';
     return `<tr><td>${r.stt}</td><td>${name}</td><td class="text-center">${lop}</td>${tds}<td class="small">${esc(r.moTa)}</td><td class="text-center">${thuong}</td><td class="text-center fw-bold text-primary">${r.tong}</td><td class="text-center"><span class="badge ${cls}">${r.xepLoai}</span></td></tr>`;
   }).join('');
@@ -1438,7 +1455,7 @@ function huongDanHTML() {
     <li><b>DS học sinh & lỗi (tab 10):</b> ADMIN thêm/sửa/xóa học sinh, thêm lớp mới, sửa tên lỗi/điểm trừ/ghi chú, thêm lỗi. Các bảng khác tự cập nhật.</li>
     <li><b>Xuất / Nạp Excel:</b> "Xuất Excel" tạo file nhiều sheet giống file gốc (giá trị đã tính). "Nạp Excel" (ADMIN) đọc file có cùng bố cục file SO_THI_DUA gốc để cập nhật nhật ký, học sinh, lỗi, sổ đầu bài, nhóm lớp, GVCN. Mỗi bảng có nút "Xuất bảng" và nút In.</li>
   </ol>
-  <div class="hint">Phân quyền: ADMIN (toàn quyền) • NHAP_LIEU (ghi vi phạm, nhập điểm sổ đầu bài, sửa/xóa dòng vi phạm do NHAP_LIEU nhập trong 48 giờ, không đụng được dòng của ADMIN) • XEM_BAO_CAO (chỉ xem).</div>`;
+  <div class="hint">Phân quyền: ADMIN (toàn quyền) • NHAP_LIEU (ghi vi phạm, nhập điểm sổ đầu bài, sửa/xóa dòng vi phạm do NHAP_LIEU nhập trong 48 giờ, không đụng được dòng của ADMIN; sửa tên GVCN, điểm nhập tay và điểm thưởng ở tab 6) • XEM_BAO_CAO (chỉ xem).</div>`;
 }
 
 // ===== IN TỪNG BẢNG (chỉ bảng, giữ màu nền và định dạng) =====
