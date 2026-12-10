@@ -1,0 +1,20 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    # 01:00 UTC = 08:00 sáng giờ Việt Nam, vào thứ Hai và thứ Năm hằng tuần
+    - cron: '0 1 * * 1,4'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" --retry 3 --max-time 30 \
+            "${{ secrets.SUPABASE_URL }}/rest/v1/cau_hinh?select=key&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
+          echo "Supabase HTTP Status: $CODE"
+          [ "$CODE" = "200" ] || exit 1
