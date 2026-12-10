@@ -409,12 +409,22 @@ function submitViPham(e) {
 // Ẩn/hiện khung "Ghi nhận vi phạm" để bảng nhật ký rộng hơn (hữu ích trên màn hình nhỏ). Nhớ lựa chọn của người dùng.
 let nkFormHidden = false;
 try { nkFormHidden = localStorage.getItem('nkFormHidden') === '1'; } catch (e) {}
+// Cho bảng nhật ký cao vừa hết phần màn hình còn lại (thay cho chiều cao cố định 520px)
+function fitNKTable() {
+  const el = $('nkScroll');
+  if (!el || el.offsetParent === null) return;            // tab đang ẩn
+  const top = el.getBoundingClientRect().top + window.scrollY;
+  const h = window.innerHeight - top - 75;                 // chừa chỗ cho thanh phân trang bên dưới
+  el.style.maxHeight = Math.max(280, h) + 'px';
+}
+window.addEventListener('resize', fitNKTable);
 function applyNKFormVisibility() {
   if (!canEnter()) return;   // người chỉ xem: khung nhập đã bị ẩn sẵn
   $('cardNhapViPham').classList.toggle('d-none', nkFormHidden);
   $('colBangNhatKy').className = nkFormHidden ? 'col-12' : 'col-lg-8';
   $('icoToggleNK').className = (nkFormHidden ? 'bi bi-eye' : 'bi bi-eye-slash') + ' me-1';
   $('txtToggleNK').textContent = nkFormHidden ? 'Hiện ghi nhận vi phạm' : 'Ẩn ghi nhận vi phạm';
+  fitNKTable();
 }
 function toggleNKForm(show) {
   nkFormHidden = (typeof show === 'boolean') ? !show : !nkFormHidden;
@@ -599,6 +609,7 @@ function renderNhatKy() {
       <td class="fw-bold" style="color:#7b1fa2">${esc(r.ghiChu)}</td>
       <td class="no-print">${canModifyNK(r) ? `<button class="btn btn-sm btn-outline-primary py-0 px-1 me-1" title="Sửa${isAdmin() ? '' : ' (còn ' + nkRemainText(r) + ')'}" onclick="editNK('${r.id}')"><i class="bi bi-pencil"></i></button><button class="btn btn-sm btn-outline-danger py-0 px-1" title="Xóa${isAdmin() ? '' : ' (còn ' + nkRemainText(r) + ')'}" onclick="deleteViPham('${r.id}')"><i class="bi bi-trash"></i></button>` : ''}</td>
     </tr>`).join('');
+  fitNKTable();
 }
 
 // =========================================================================
@@ -1436,6 +1447,7 @@ function switchTab(id, btn) {
   if (group) group.querySelector('.dropdown-toggle').classList.add('active');
   document.querySelectorAll('.tab-pane-custom').forEach(p => p.classList.add('d-none'));
   $(id).classList.remove('d-none');
+  if (id === 'tabNK') fitNKTable();
 }
 
 // =========================================================================
