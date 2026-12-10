@@ -12,9 +12,15 @@ jobs:
     steps:
       - name: Ping Supabase REST API
         run: |
-          CODE=$(curl -s -o /dev/null -w "%{http_code}" --retry 3 --max-time 30 \
-            "${{ secrets.SUPABASE_URL }}/rest/v1/cau_hinh?select=key&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
+          URL="${{ secrets.SUPABASE_URL }}"
+          KEY="${{ secrets.SUPABASE_ANON_KEY }}"
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "Thiếu secret SUPABASE_URL hoặc SUPABASE_ANON_KEY"
+            exit 1
+          fi
+          CODE=$(curl -s -o response.txt -w "%{http_code}" --retry 3 --max-time 30 \
+            "${URL%/}/rest/v1/cau_hinh?select=key&limit=1" \
+            -H "apikey: $KEY")
           echo "Supabase HTTP Status: $CODE"
+          cat response.txt
           [ "$CODE" = "200" ] || exit 1
