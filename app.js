@@ -338,6 +338,16 @@ async function loadOrInitCloud() {
 function showLoginError(msg) { const b = $('loginError'); b.innerHTML = msg; b.classList.remove('d-none'); }
 async function logout() { if (sb) await sb.auth.signOut(); location.reload(); }
 
+// Tuần từ Thứ Hai đến Chủ nhật chứa ngày d. Trả về chuỗi yyyy-mm-dd theo giờ địa phương.
+function weekMonSunRange(d) {
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = x => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  const dow = (d.getDay() + 6) % 7;           // Thứ Hai = 0 … Chủ nhật = 6
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
+  const sun = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow + 6);
+  return { from: ymd(mon), to: ymd(sun) };
+}
+
 function enterApp() {
   $('loginScreen').classList.add('d-none');
   $('mainApp').classList.remove('d-none');
@@ -350,12 +360,12 @@ function enterApp() {
 
   // Ngày mặc định (lấy theo file Excel gốc)
   $('inpNgay').value = new Date().toISOString().split('T')[0];
-  $('btdFrom').value = '2026-10-23'; $('btdTo').value = '2026-11-29';
+  // Các ô "Từ ngày … Đến ngày" tự đặt theo tuần chứa ngày hôm nay (Thứ Hai → Chủ nhật); người dùng tự chọn lại nếu cần
+  const wk = weekMonSunRange(new Date());
+  ['btdFrom', 'nkFrom', 'tlFrom', 'thsFrom', 'xhsFrom', 'xhlFrom'].forEach(id => $(id).value = wk.from);
+  ['btdTo', 'nkTo', 'tlTo', 'thsTo', 'xhsTo', 'xhlTo'].forEach(id => $(id).value = wk.to);
+  // Ô thi đua GVCN giữ đợt đã lưu trong hệ thống (không đổi theo tuần)
   $('gvFrom').value = DB.gvCfg.tuNgay; $('gvTo').value = DB.gvCfg.denNgay;
-  $('tlFrom').value = '2026-11-23'; $('tlTo').value = '2026-11-29';
-  $('thsFrom').value = '2026-11-23'; $('thsTo').value = '2026-11-29';
-  $('xhsFrom').value = '2026-09-07'; $('xhsTo').value = '2027-05-31';
-  $('xhlFrom').value = '2026-09-07'; $('xhlTo').value = '2026-11-20';
   $('cfgTuan1').value = DB.config.tuanDauThu2;
   $('cfgNamHoc').value = DB.config.namHoc;
   $('hdBody').innerHTML = huongDanHTML();
@@ -393,7 +403,9 @@ function initFormDropdowns() {
   const weeks = Core.getWeeks(DB);
   fillSelect('sdbTuanSelect', weeks.map(w => [w.t, weekLabel(w)]), $('sdbTuanSelect').value || 12);
   const ky = weeks.map(w => ['w' + w.t, weekLabel(w)]).concat(Core.MONTHS.map(m => ['m' + m, 'Tháng ' + m]));
-  fillSelect('ttKy', ky, $('ttKy').value || 'm11');
+  // Mặc định: tuần chứa ngày hôm nay (cùng quy tắc Thứ Hai → Chủ nhật); nếu ngoài năm học thì chọn tháng 11
+  const curWeek = weeks.find(w => w.from === weekMonSunRange(new Date()).from);
+  fillSelect('ttKy', ky, $('ttKy').value || (curWeek ? 'w' + curWeek.t : 'm11'));
 }
 
 // =========================================================================
