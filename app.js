@@ -401,7 +401,9 @@ function initFormDropdowns() {
   fillSelect('dmLopFilter', [['', 'Tất cả lớp']].concat(lopOpts));
   fillSelect('newHSLop', lopOpts);
   const weeks = Core.getWeeks(DB);
-  fillSelect('sdbTuanSelect', weeks.map(w => [w.t, weekLabel(w)]), $('sdbTuanSelect').value || 12);
+  // Mặc định: tuần chứa ngày hôm nay (Thứ Hai → Chủ nhật); ngoài năm học thì tuần 12
+  const curSdbWeek = weeks.find(w => w.from === weekMonSunRange(new Date()).from);
+  fillSelect('sdbTuanSelect', weeks.map(w => [w.t, weekLabel(w)]), $('sdbTuanSelect').value || (curSdbWeek ? curSdbWeek.t : 12));
   const ky = weeks.map(w => ['w' + w.t, weekLabel(w)]).concat(Core.MONTHS.map(m => ['m' + m, 'Tháng ' + m]));
   // Mặc định: tuần chứa ngày hôm nay (cùng quy tắc Thứ Hai → Chủ nhật); nếu ngoài năm học thì chọn tháng 11
   const curWeek = weeks.find(w => w.from === weekMonSunRange(new Date()).from);
