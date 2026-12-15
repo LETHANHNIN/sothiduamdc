@@ -707,8 +707,19 @@ function renderBangThiDua() {
   const from = $('btdFrom').value, to = $('btdTo').value;
   const res = Core.bangThiDua(DB, from, to);
   $('btdWeekCount').innerText = res.soTuan;
-  let rows = res.rows.slice();
-  if ($('btdSort').checked) rows.sort((a, b) => a.hang - b.hang);
+  let rows = res.rows.slice();   // mặc định: thứ tự lớp như trong danh sách
+  const mode = $('btdSort').value;
+  if (mode === 'hang') {
+    rows.sort((a, b) => a.hang - b.hang);
+  } else if (mode === 'nhomHang') {
+    // Lớp đồng chất lượng lên trên, lớp thường xuống dưới; trong mỗi nhóm xếp theo thứ hạng toàn trường
+    const groupOrder = r => (r.nhom === 'Đồng chất lượng' ? 0 : 1);
+    rows.sort((a, b) => groupOrder(a) - groupOrder(b) || a.hang - b.hang);
+  }
+  // Chế độ "Đồng chất lượng trước": hạng hiển thị đánh lại từ 1 trong từng nhóm (hòa hạng thì giữ hạng bằng nhau)
+  const hangShow = r => mode === 'nhomHang'
+    ? 1 + res.rows.filter(x => x.nhom === r.nhom && x.hang < r.hang).length
+    : r.hang;
   $('tblBangThiDua').querySelector('thead').innerHTML = `<tr><th>STT</th><th>LỚP</th><th>Nhóm</th><th class="wrap">ĐIỂM SỔ<br>ĐẦU BÀI (TB)</th>` +
     DB.dmLoi.map(l => `<th class="wrap">${esc(l.tenLoi)}<br>(-${l.diemTru}đ)</th>`).join('') + `<th class="wrap">TỔNG TRỪ</th><th class="wrap">TỔNG ĐIỂM</th><th>XẾP HẠNG</th></tr>`;
   $('tblBangThiDua').querySelector('tbody').innerHTML = rows.map((r, i) => `<tr>
@@ -718,7 +729,7 @@ function renderBangThiDua() {
     ${r.byLoi.map(p => `<td class="text-center ${p > 0 ? 'text-danger fw-bold bg-danger-subtle' : 'text-muted'}">${p}</td>`).join('')}
     <td class="text-center fw-bold text-danger">${r.tongTru}</td>
     <td class="text-center fw-bold text-success fs-6">${Core.round2(r.tong)}</td>
-    <td class="text-center fw-bold ${rankCls(r.hang)}">${r.hang}</td></tr>`).join('');
+    <td class="text-center fw-bold ${rankCls(hangShow(r))}">${hangShow(r)}</td></tr>`).join('');
 }
 
 // ---- 3. Thi đua tuần / tháng chia 2 khối (BangThiDua_TuanThang) ----------

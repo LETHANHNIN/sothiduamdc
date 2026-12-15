@@ -249,7 +249,11 @@
           <div class="d-flex flex-wrap align-items-center gap-2 tab-filter">
             <span class="small fw-bold">Từ:</span><input type="date" id="btdFrom" class="form-control form-control-sm" style="width:150px" onchange="renderBangThiDua()">
             <span class="small fw-bold">Đến:</span><input type="date" id="btdTo" class="form-control form-control-sm" style="width:150px" onchange="renderBangThiDua()">
-            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="btdSort" onchange="renderBangThiDua()"><label class="form-check-label small" for="btdSort">Xếp theo hạng</label></div>
+            <select id="btdSort" class="form-select form-select-sm" style="width:260px" onchange="renderBangThiDua()" title="Sắp xếp bảng">
+              <option value="lop">Sắp xếp: Theo thứ tự lớp</option>
+              <option value="hang">Sắp xếp: Theo thứ hạng toàn trường</option>
+              <option value="nhomHang">Sắp xếp: Đồng chất lượng trước, rồi theo hạng</option>
+            </select>
             <button class="btn btn-sm btn-outline-success" onclick="exportTable('tblBangThiDua','Bang_ThiDua')"><i class="bi bi-file-earmark-excel"></i> Xuất bảng</button>
           </div>
         </div>
